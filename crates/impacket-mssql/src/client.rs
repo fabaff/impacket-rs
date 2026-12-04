@@ -339,6 +339,31 @@ impl<S: Read + Write> MssqlClient<S> {
         Ok(res.rows_affected)
     }
 
+    /// Queries SQL logins that the current session can impersonate via `EXECUTE AS LOGIN`.
+    pub fn enum_impersonate_logins(&mut self) -> Result<QueryResult, CoreError> {
+        self.query(
+            "SELECT DISTINCT b.name FROM sys.server_permissions a \
+             INNER JOIN sys.server_principals b ON a.grantor_principal_id = b.principal_id \
+             WHERE a.permission_name = 'IMPERSONATE'",
+        )
+    }
+
+    /// Checks whether the current login is a member of the `sysadmin` fixed server role.
+    pub fn is_sysadmin(&mut self) -> Result<bool, CoreError> {
+        let res = self.query("SELECT IS_SRVROLEMEMBER('sysadmin')")?;
+        if let Some(row) = res.rows.first() {
+            if let Some(val) = row.values.first() {
+                return Ok(format!("{:?}", val).contains('1'));
+            }
+        }
+        Ok(false)
+    }
+
+    /// Builds an `EXECUTE AS LOGIN` statement with bracketed identifier escaping.
+    pub fn build_execute_as_login(login: &str) -> String {
+        format!("EXECUTE AS LOGIN = '{}';", login.replace('\'', "''"))
+    }
+
     /// Switches the active database catalog using `USE [database]`.
     pub fn use_database(&mut self, db: &str) -> Result<(), CoreError> {
         let sql = format!("USE [{}]", db.replace(']', "]]"));
