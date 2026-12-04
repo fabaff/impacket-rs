@@ -106,3 +106,87 @@ jobs:
           LATEST_SHA: ${{ steps.upstream_check.outputs.latest_sha }}
           COMMIT_SUMMARY: ${{ steps.upstream_check.outputs.summary }}
           COMMIT_AUTHOR: ${{ steps.upstream_check.outputs.author }}
+
+  check-netexec:
+    name: Check Pennyw0rth NetExec Updates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query NetExec Commits
+        id: netexec_check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - << 'EOF'
+          import urllib.request
+          import json
+          import os
+
+          repo = "Pennyw0rth/NetExec"
+          url = f"https://api.github.com/repos/{repo}/commits?sha=main&per_page=5"
+          req = urllib.request.Request(url, headers={"User-Agent": "impacket-rs-ci"})
+          token = os.environ.get("GITHUB_TOKEN")
+          if token:
+              req.add_header("Authorization", f"Bearer {token}")
+
+          with urllib.request.urlopen(req) as resp:
+              commits = json.loads(resp.read().decode("utf-8"))
+
+          latest_sha = commits[0]["sha"]
+          summary = commits[0]["commit"]["message"].split("\n")[0]
+          author = commits[0]["commit"]["author"]["name"]
+
+          print(f"Latest NetExec SHA: {latest_sha}")
+          print(f"Commit Summary: {summary} by {author}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"latest_sha={latest_sha}\n")
+              f.write(f"summary={summary}\n")
+              f.write(f"author={author}\n")
+          EOF
+
+      - name: Create NetExec Tracking Issue on Diff
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const latestSha = process.env.LATEST_SHA;
+            const summary = process.env.COMMIT_SUMMARY;
+            const author = process.env.COMMIT_AUTHOR;
+
+            const title = `[NetExec Sync] New commit on Pennyw0rth/NetExec: ${latestSha.substring(0, 8)}`;
+            const body = `### New NetExec Commit Detected
+
+            - **Repository**: [Pennyw0rth/NetExec](https://github.com/Pennyw0rth/NetExec)
+            - **Commit**: [\`${latestSha.substring(0, 8)}\`](https://github.com/Pennyw0rth/NetExec/commit/${latestSha})
+            - **Author**: ${author}
+            - **Summary**: ${summary}
+
+            #### Inspiration & Feature Parity Checklist
+            - [ ] Protocol / Auth / Execution technique applicable to \`impacket-rs\`?
+            - [ ] New module or enumeration check to port?
+
+            *Automated by upstream-sync.yml workflow.*`;
+
+            const issues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: ['upstream-sync']
+            });
+
+            const exists = issues.data.some(issue => issue.title.includes(latestSha.substring(0, 8)));
+            if (!exists) {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: title,
+                body: body,
+                labels: ['upstream-sync']
+              });
+              console.log(`Created NetExec tracking issue for ${latestSha}`);
+            } else {
+              console.log(`Issue already exists for ${latestSha}`);
+            }
+        env:
+          LATEST_SHA: ${{ steps.netexec_check.outputs.latest_sha }}
+          COMMIT_SUMMARY: ${{ steps.netexec_check.outputs.summary }}
+          COMMIT_AUTHOR: ${{ steps.netexec_check.outputs.author }}
