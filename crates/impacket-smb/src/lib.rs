@@ -14,6 +14,7 @@ pub mod server;
 pub mod smb1;
 pub mod smbd;
 pub mod transform;
+pub mod wds_mdt;
 
 pub use server::{
     build_smb2_close_response, build_smb2_create_response, build_smb2_error_response,

@@ -101,6 +101,14 @@ pub fn build_computer_attributes(
     attrs
 }
 
+/// Checks whether a container's `allowedChildClassesEffective` attribute
+/// permits the current user to create `computer` objects (MAQ container enum).
+pub fn can_create_computer_in_container(allowed_child_classes: &[String]) -> bool {
+    allowed_child_classes
+        .iter()
+        .any(|c| c.eq_ignore_ascii_case("computer"))
+}
+
 /// Provisions a computer account in Active Directory under `parent_dn`.
 pub fn add_computer<S: Read + Write>(
     client: &mut LdapClient<S>,
