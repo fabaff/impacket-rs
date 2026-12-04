@@ -186,6 +186,19 @@ cargo build --release
 # The compiled executable is available at ./target/release/impacket-rs
 ```
 
+### 4. Installation for Distributions
+
+**Nixpkgs/NixOS**
+
+For Nix or NixOS users is a package available. Keep in mind that the latest releases might only
+be present in the `unstable` channel.
+
+```bash
+nix-env -iA nixos.iottack
+
+nix-shell -p iottack
+```
+
 #### Run All Automated Tests:
 ```bash
 cargo test --workspace
