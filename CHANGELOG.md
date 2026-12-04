@@ -21,6 +21,21 @@ This project follows **Semantic Versioning 2.0.0 (SemVer)** and the exact change
 
 ---
 
+## [v0.7.2] - 2026-12-04
+
+1. NetExec-Inspired Features & Protocol Enhancements
+
+    * **`remove-mic` (CVE-2019-1040 NTLM MIC Removal, `crates/impacket-auth`)**:
+        * Added `strip_mic_from_type3` to zero the 16-byte MIC and clear the `MsvAvFlags` `MIC_PRESENT` bit in NTLMSSP Type 3 `AV_PAIR` structures for NTLM relay bypasses.
+    * **`maq` Container Enumeration (`crates/impacket-ldap::addcomputer`)**:
+        * Added `can_create_computer_in_container` checking `allowedChildClassesEffective` for `computer` creation permissions.
+    * **`wds_mdt` Deployment Share Credential Extractor (`crates/impacket-smb::wds_mdt`)**:
+        * Added `parse_mdt_ini_credentials` and `WdsMdtCredential` to extract domain-join and admin credentials from `Bootstrap.ini` and `CustomSettings.ini`.
+    * **`mssql_priv` Impersonation Walk (`crates/impacket-mssql::client`)**:
+        * Added `enum_impersonate_logins`, `is_sysadmin`, and `build_execute_as_login` helpers for recursive `EXECUTE AS LOGIN` privilege escalation.
+
+---
+
 ## [v0.7.1] - 2026-12-04
 
 1. Upstream Parity & Bug Fixes (`crates/impacket-sam::ese`)
