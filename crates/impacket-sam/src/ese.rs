@@ -618,6 +618,20 @@ impl<R: Read + Seek> EseDatabase<R> {
         let mut var_bytes_processed = if last_var > 127 { (last_var - 127) as usize * 2 } else { 0 };
         let mut prev_item_len = 0usize;
 
+        // The fixed-size data is followed by a null bitmap: one bit per fixed
+        // column, bit 0 of the first byte belonging to the first column. A set
+        // bit means the column is NULL and its slot holds ESE's fill byte
+        // instead of a value. The bitmap ends where the variable data starts.
+        let fixed_null_bitmap_len = (last_fixed as usize).div_ceil(8);
+        let fixed_null_bitmap: &[u8] = if fixed_null_bitmap_len > 0
+            && var_offset <= tag.len()
+            && fixed_null_bitmap_len <= var_offset.saturating_sub(fixed_offset)
+        {
+            &tag[var_offset - fixed_null_bitmap_len..var_offset]
+        } else {
+            &[]
+        };
+
         // Parse tagged items if present
         let mut tagged_items: BTreeMap<u32, (usize, usize, bool)> = BTreeMap::new();
         let tag_len = tag.len();
@@ -656,7 +670,14 @@ impl<R: Read + Seek> EseDatabase<R> {
 
             if id <= last_fixed {
                 // Fixed size column
-                if fixed_offset + col.space_usage <= tag.len() {
+                let null_idx = (id as usize).saturating_sub(1);
+                let is_null = id > 0
+                    && null_idx / 8 < fixed_null_bitmap.len()
+                    && (fixed_null_bitmap[null_idx / 8] & (1 << (null_idx % 8))) != 0;
+                if is_null {
+                    record.insert(col_name.clone(), EseValue::Nil);
+                    fixed_offset += col.space_usage;
+                } else if fixed_offset + col.space_usage <= tag.len() {
                     let raw = &tag[fixed_offset..fixed_offset + col.space_usage];
                     record.insert(col_name.clone(), Self::unpack_value(col, raw));
                     fixed_offset += col.space_usage;
@@ -873,5 +894,55 @@ mod tests {
         let rec = EseDatabase::<std::io::Cursor<Vec<u8>>>::decode_record(&table, &tag, 8192).unwrap();
         assert_eq!(rec.get("id"), Some(&EseValue::ULong(1001)));
         assert_eq!(rec.get("username"), Some(&EseValue::Text("Admin".into())));
+    }
+
+    #[test]
+    fn test_ese_null_fixed_column_bitmap_upstream_2362() {
+        // Regression test for Issue #7 / upstream #2362:
+        // Fixed-size columns marked NULL in the trailing null bitmap must decode as EseValue::Nil
+        // rather than reading fill/leftover bytes.
+        let mut table = EseTableDef {
+            name: "null_fixed_test".into(),
+            father_data_page_number: 10,
+            columns: BTreeMap::new(),
+            columns_by_id: BTreeMap::new(),
+        };
+
+        let col1 = EseColumn {
+            name: "col_1".into(),
+            identifier: 1,
+            column_type: JET_COLTYP_UNSIGNED_LONG,
+            space_usage: 4,
+            column_flags: 0,
+            code_page: 0,
+        };
+        let col2 = EseColumn {
+            name: "col_2".into(),
+            identifier: 2,
+            column_type: JET_COLTYP_UNSIGNED_LONG,
+            space_usage: 4,
+            column_flags: 0,
+            code_page: 0,
+        };
+        table.columns_by_id.insert(1, col1.clone());
+        table.columns.insert("col_1".into(), col1);
+        table.columns_by_id.insert(2, col2.clone());
+        table.columns.insert("col_2".into(), col2);
+
+        // Header: LastFixedSize = 2, LastVariableDataType = 127, VariableSizeOffset = 13 (4 + 4 + 4 + 1)
+        let mut tag = Vec::new();
+        tag.push(2u8);
+        tag.push(127u8);
+        tag.extend_from_slice(&13u16.to_le_bytes());
+        // col_1 slot: fill bytes (0x2A2A2A2A = "****")
+        tag.extend_from_slice(&[0x2A; 4]);
+        // col_2 slot: 42
+        tag.extend_from_slice(&42u32.to_le_bytes());
+        // Null bitmap (1 byte): bit 0 set (col_1 is NULL), bit 1 clear (col_2 is non-NULL)
+        tag.push(0x01u8);
+
+        let rec = EseDatabase::<std::io::Cursor<Vec<u8>>>::decode_record(&table, &tag, 8192).unwrap();
+        assert_eq!(rec.get("col_1"), Some(&EseValue::Nil));
+        assert_eq!(rec.get("col_2"), Some(&EseValue::ULong(42)));
     }
 }

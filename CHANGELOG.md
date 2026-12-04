@@ -21,6 +21,17 @@ This project follows **Semantic Versioning 2.0.0 (SemVer)** and the exact change
 
 ---
 
+## [v0.7.1] - 2026-12-04
+
+1. Upstream Parity & Bug Fixes (`crates/impacket-sam::ese`)
+
+    * **ESE Fixed-Column Null Bitmap Handling (Issue #7 / upstream #2362)**:
+        * Updated `EseDatabase::decode_record` in `crates/impacket-sam/src/ese.rs` to honour the trailing fixed-column null bitmap (`LastFixedSize` bits at the end of fixed data before `VariableSizeOffset`).
+        * Columns marked `NULL` in the bitmap now decode as `EseValue::Nil` instead of reading fill/leftover bytes, while preserving `fixed_offset` alignment for subsequent fixed columns.
+        * Added regression test `test_ese_null_fixed_column_bitmap_upstream_2362`.
+
+---
+
 ## [v0.7.0] - 2026-11-28
 
 1. Universal Authentication & Unified Credential Architecture (`crates/impacket-core::auth`, SMB, LDAP, MSSQL)
