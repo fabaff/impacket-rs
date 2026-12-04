@@ -2249,7 +2249,7 @@ mod tests {
             compound_unrelated[23],
         ]);
         assert_eq!(next_cmd_offset % 8, 0);
-        assert_eq!(next_cmd_offset as usize, ((cmd1.len() + 7) / 8) * 8);
+        assert_eq!(next_cmd_offset as usize, cmd1.len().div_ceil(8) * 8);
 
         // Command 2 flags should NOT have SMB2_FLAGS_RELATED_OPERATIONS (0x04)
         let flags2 = u32::from_le_bytes([
